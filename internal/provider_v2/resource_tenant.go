@@ -409,17 +409,20 @@ func bodyToTenantModel(ctx context.Context, body map[string]interface{}, m *tena
 	if name, ok := body["name"].(string); ok {
 		m.Name = types.StringValue(name)
 	}
-	// Every optional field below clears when its key is absent. The API omits null
-	// fields and echoes back everything that is set, so an absent key means the
-	// value is genuinely unset and has to surface as drift rather than leaving a
-	// stale value in state.
+	// Every optional field below, except the credential maps, clears when its key
+	// is absent. The API omits null fields and echoes back everything that is set,
+	// so an absent key means the value is genuinely unset and has to surface as
+	// drift rather than leaving a stale value in state.
 	if ws, ok := body["defaultWorkerSelector"].(map[string]interface{}); ok {
 		m.DefaultWorkerSelector = []workerSelector{workerSelectorFromBody(ws)}
 	} else {
 		m.DefaultWorkerSelector = nil
 	}
 	m.StorageType = optString(body["storageType"])
-	m.StorageConfiguration = stringMapFromBody(body["storageConfiguration"])
+	// The API no longer returns the credential maps, so an absent one keeps the configured value.
+	if sc := stringMapFromBody(body["storageConfiguration"]); !sc.IsNull() {
+		m.StorageConfiguration = sc
+	}
 	if len(m.StorageIsolation) > 0 {
 		if si, ok := body["storageIsolation"].(map[string]interface{}); ok {
 			m.StorageIsolation = []isolation{isolationFromBody(ctx, si, m.StorageIsolation[0])}
@@ -432,7 +435,9 @@ func bodyToTenantModel(ctx context.Context, body map[string]interface{}, m *tena
 	}
 	m.SecretType = optString(body["secretType"])
 	m.SecretReadOnly = optBool(body["secretReadOnly"])
-	m.SecretConfiguration = stringMapFromBody(body["secretConfiguration"])
+	if sc := stringMapFromBody(body["secretConfiguration"]); !sc.IsNull() {
+		m.SecretConfiguration = sc
+	}
 	m.RequireExistingNamespace = optBool(body["requireExistingNamespace"])
 	m.OutputsInInternalStorage = optBool(body["outputsInInternalStorage"])
 	m.Concurrency = concurrencyFromBody(body)

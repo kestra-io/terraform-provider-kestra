@@ -38,17 +38,11 @@ func TestBodyToTenantModelClearsFieldsAbsentFromTheResponse(t *testing.T) {
 	if !m.StorageType.IsNull() {
 		t.Errorf("storage_type should clear, got %v", m.StorageType)
 	}
-	if !m.StorageConfiguration.IsNull() {
-		t.Errorf("storage_configuration should clear, got %v", m.StorageConfiguration)
-	}
 	if !m.SecretType.IsNull() {
 		t.Errorf("secret_type should clear, got %v", m.SecretType)
 	}
 	if !m.SecretReadOnly.IsNull() {
 		t.Errorf("secret_read_only should clear, got %v", m.SecretReadOnly)
-	}
-	if !m.SecretConfiguration.IsNull() {
-		t.Errorf("secret_configuration should clear, got %v", m.SecretConfiguration)
 	}
 	if !m.RequireExistingNamespace.IsNull() {
 		t.Errorf("require_existing_namespace should clear, got %v", m.RequireExistingNamespace)
@@ -61,6 +55,33 @@ func TestBodyToTenantModelClearsFieldsAbsentFromTheResponse(t *testing.T) {
 	}
 	if len(m.Quotas) != 0 {
 		t.Errorf("quotas should clear, got %#v", m.Quotas)
+	}
+}
+
+// The API stopped returning the credential maps, so a response without them has
+// to keep the configured values; clearing them would fail every apply with an
+// inconsistent result and show a diff on every plan.
+func TestBodyToTenantModelKeepsCredentialMapsAbsentFromTheResponse(t *testing.T) {
+	storage := types.MapValueMust(types.StringType, map[string]attr.Value{"accessKey": types.StringValue("a")})
+	secret := types.MapValueMust(types.StringType, map[string]attr.Value{"token": types.StringValue("s")})
+	m := &tenantModel{StorageConfiguration: storage, SecretConfiguration: secret}
+
+	bodyToTenantModel(context.Background(), map[string]interface{}{"id": "t1", "name": "t1"}, m)
+
+	if !m.StorageConfiguration.Equal(storage) {
+		t.Errorf("storage_configuration should keep the configured value, got %v", m.StorageConfiguration)
+	}
+	if !m.SecretConfiguration.Equal(secret) {
+		t.Errorf("secret_configuration should keep the configured value, got %v", m.SecretConfiguration)
+	}
+
+	bodyToTenantModel(context.Background(), map[string]interface{}{
+		"id":                   "t1",
+		"storageConfiguration": map[string]interface{}{"accessKey": "b"},
+	}, m)
+
+	if got := m.StorageConfiguration.Elements()["accessKey"]; !got.Equal(types.StringValue("b")) {
+		t.Errorf("a returned storage_configuration should still be read, got %v", got)
 	}
 }
 

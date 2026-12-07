@@ -25,6 +25,7 @@ concurrency:
 permissions:
   contents: read
   packages: read
+  id-token: write
 
 jobs:
   list-versions:
@@ -103,14 +104,20 @@ jobs:
       - name: Check out code into the Go module directory
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Login to DockerHub
+      - name: GCP - Auth with ci-reader (Workload Identity Federation)
+        id: glogin
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          token_format: access_token
+          workload_identity_provider: projects/956000344026/locations/global/workloadIdentityPools/github/providers/github
+          service_account: ci-reader@kestra-dev.iam.gserviceaccount.com
+
+      - name: Docker - Login to Google Cloud registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-
+          registry: europe-west1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.glogin.outputs.access_token }}
 
       - name: Build the docker-compose stack
         env:

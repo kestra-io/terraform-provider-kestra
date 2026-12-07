@@ -14,9 +14,8 @@
 #           key: |
 #             Ic5OXgAAAB............RVI=
 #
-# in local development you may not have access to the docker image, what you can do:
-# change docker-compose-ci.yml image to europe-west1-docker.pkg.dev/kestra-host/docker/kestra-ee:develop
-# log to GCP registry: echo $(gh auth token) | docker login ghcr.io -u $(gh api user --jq .login) --password-stdin
+# the Kestra EE image is pulled from the GCP registry, log in first:
+# gcloud auth configure-docker europe-west1-docker.pkg.dev
 #
 #
 # USAGE: ./init-tests-env.sh

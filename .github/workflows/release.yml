@@ -12,6 +12,10 @@ jobs:
   tests:
     name: tests
     uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     secrets:
       APPLICATION_SECRETS: ${{ secrets.APPLICATION_SECRETS }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

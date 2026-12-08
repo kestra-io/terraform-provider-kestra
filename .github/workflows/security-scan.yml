@@ -31,6 +31,7 @@ permissions:
   checks: write
   pull-requests: write
   packages: read
+  id-token: write
 
 jobs:
   scan:

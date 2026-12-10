@@ -25,6 +25,7 @@ jobs:
           gh-app-id: ${{ secrets.GH_BOT_CLIENT_ID }}
           gh-app-private-key: ${{ secrets.GH_BOT_PRIVATE_KEY }}
           repository: kestra-io/docs
+          permission-contents: write
           path: docs
           ref: main
 
@@ -42,6 +43,8 @@ jobs:
           private-key: ${{ secrets.GH_BOT_PRIVATE_KEY }}
           owner: kestra-io
           repositories: docs
+          permission-contents: read
+          permission-pull-requests: write
 
       - name: Open PR with docs change
         env:

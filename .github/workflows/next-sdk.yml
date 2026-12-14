@@ -49,7 +49,6 @@ jobs:
         if: failure()
         uses: kestra-io/actions/composite/slack-status@main
         with:
-          channel: 'C09FE0QCN2E'
-          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-url: ${{ secrets.SLACK_PLUGINS_WEBHOOK_URL }}
           users-map: ${{ vars.GITHUB_TO_SLACK_MAP }}
           extra-text: 'terraform-provider-kestra does not build against the client-sdk next Go SDK. Fix it before the SDK minor is tagged.'

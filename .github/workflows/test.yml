@@ -197,7 +197,6 @@ jobs:
         if: always()
         uses: kestra-io/actions/composite/slack-status@main
         with:
-          channel: 'C09FE0QCN2E'
           webhook-url: ${{ secrets.SLACK_PLUGINS_WEBHOOK_URL }}
           users-map: ${{ vars.GITHUB_TO_SLACK_MAP }}
           extra-text: 'Failed jobs: ${{ steps.failed.outputs.list }}'

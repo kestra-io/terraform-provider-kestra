@@ -1,7 +1,9 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -9,6 +11,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
+
+var errApiTokenMaxAgeRequired = errors.New("max_age must be set when creating or replacing an API token")
+
+func validateApiTokenMaxAge(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	// Terraform also plans the creation side of a replacement with no prior ID.
+	if d.Id() == "" && d.NewValueKnown("max_age") && d.Get("max_age").(string) == "" {
+		return errApiTokenMaxAgeRequired
+	}
+	return nil
+}
 
 func readApiToken(c *Client, url string, d *schema.ResourceData) diag.Diagnostics {
 	r, reqErr := c.request("GET", url, nil)

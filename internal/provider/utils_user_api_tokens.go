@@ -63,6 +63,9 @@ func userApiTokenToSchema(r map[string]interface{}, d *schema.ResourceData) diag
 }
 
 func userApiTokenFromSchema(d *schema.ResourceData) (map[string]interface{}, error) {
+	if d.Get("max_age").(string) == "" {
+		return nil, errApiTokenMaxAgeRequired
+	}
 	body := make(map[string]interface{}, 0)
 
 	if d.Id() != "" {

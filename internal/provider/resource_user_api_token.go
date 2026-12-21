@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func resourceUserApiToken() *schema.Resource {
@@ -19,6 +20,7 @@ func resourceUserApiToken() *schema.Resource {
 		CreateContext: resourceUserApiTokenCreate,
 		ReadContext:   resourceUserApiTokenRead,
 		DeleteContext: resourceUserApiTokenDelete,
+		CustomizeDiff: validateApiTokenMaxAge,
 		Schema: map[string]*schema.Schema{
 			"user_id": {
 				Description: "The ID of the user owning the API Token.",
@@ -58,10 +60,11 @@ func resourceUserApiToken() *schema.Resource {
 				ForceNew:    true,
 			},
 			"max_age": {
-				Description: "The time the token remains valid since creation (ISO 8601 duration format). The API does not return this value on import, so configuring it after import will require replacing the token.",
-				Type:        schema.TypeString,
-				Required:    true,
-				ForceNew:    true,
+				Description:  "The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement.",
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.StringIsNotEmpty,
 			},
 			"extended": {
 				Description: "Specify whether the expiry date is automatically moved forward by max age whenever the token is used.",

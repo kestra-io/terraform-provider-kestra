@@ -2,11 +2,16 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
@@ -161,6 +166,31 @@ func TestApiTokenLifecycle(t *testing.T) {
 						t.Errorf("imported %s = %q, want empty", key, got)
 					}
 				}
+
+				cfg := config()
+				cfg["description"] = "server description"
+				cfg["extended"] = true
+				delete(cfg, "max_age")
+				importConfig := terraform.NewResourceConfigRaw(cfg)
+				if diags := tt.resource.Validate(importConfig); diags.HasError() {
+					t.Errorf("configuration for imported token: %v", diags)
+				}
+				if diff, err := tt.resource.Diff(ctx, state, importConfig, nil); err != nil || (diff != nil && !diff.Empty()) {
+					t.Errorf("plan after import = %v, %v, want no changes", diff, err)
+				}
+				if _, err := tt.resource.Diff(ctx, nil, importConfig, nil); err == nil {
+					t.Error("creation without max_age must fail")
+				}
+				cfg["description"] = "changed"
+				if _, err := tt.resource.Diff(ctx, state, terraform.NewResourceConfigRaw(cfg), nil); err == nil {
+					t.Error("replacement without max_age must fail")
+				}
+				cfg["description"] = "server description"
+				cfg["max_age"] = "PT2H"
+				if diff, err := tt.resource.Diff(ctx, state, terraform.NewResourceConfigRaw(cfg), nil); err != nil || diff == nil || !diff.RequiresNew() {
+					t.Errorf("configuring imported max_age = %v, %v, want replacement", diff, err)
+				}
+
 				c = client(t, "GET", tt.path, http.StatusOK, `{"total":0,"results":[]}`)
 				if state, diags := tt.resource.RefreshWithoutUpgrade(ctx, states[0].State(), c); state != nil || diags.HasError() {
 					t.Errorf("refresh of missing imported token = %v, %v, want no state", state, diags)
@@ -195,5 +225,124 @@ func TestApiTokenLifecycle(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestAccApiTokenImport(t *testing.T) {
+	for _, tt := range []struct {
+		kind, ownerField, path string
+	}{
+		{"user", "user_id", "/api/v1/users/owner/api-tokens"},
+		{"service_account", "service_account_id", "/api/v1/team-b/service-accounts/owner/api-tokens"},
+	} {
+		for _, method := range []string{"cli", "block"} {
+			t.Run(tt.kind+"/"+method, func(t *testing.T) {
+				var mu sync.Mutex
+				id := "existing-token"
+				creates, deletes := 0, 0
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					mu.Lock()
+					defer mu.Unlock()
+					w.Header().Set("Content-Type", "application/json")
+					switch {
+					case r.Method == "GET" && r.URL.Path == tt.path:
+						if id == "" {
+							fmt.Fprint(w, `{"total":0,"results":[]}`)
+						} else {
+							fmt.Fprintf(w, `{"total":1,"results":[{"id":%q,"name":"test-token","description":"original","extended":true,"iat":"2026-12-21T00:00:00Z","exp":"2026-12-21T12:00:00Z"}]}`, id)
+						}
+					case r.Method == "DELETE" && r.URL.Path == tt.path+"/"+id:
+						deletes++
+						id = ""
+						w.WriteHeader(http.StatusNoContent)
+					case r.Method == "POST" && r.URL.Path == tt.path && id == "":
+						var body map[string]interface{}
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["maxAge"] != "PT2H" {
+							t.Errorf("unexpected creation request: %v, %v", body, err)
+							w.WriteHeader(http.StatusBadRequest)
+							return
+						}
+						creates++
+						id = "replacement-token"
+						fmt.Fprintf(w, `{"id":%q,"name":"test-token","fullToken":"test-secret"}`, id)
+					default:
+						t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+						w.WriteHeader(http.StatusBadRequest)
+					}
+				}))
+				t.Cleanup(server.Close)
+
+				address := "kestra_" + tt.kind + "_api_token.test"
+				config := func(maxAge string) string {
+					return fmt.Sprintf(`
+provider "kestra" {
+  url = %q
+  tenant_id = "team-b"
+}
+resource "kestra_%s_api_token" "test" {
+  %s = "owner"
+  name = "test-token"
+  description = "original"
+  extended = true
+  %s
+}
+`, server.URL, tt.kind, tt.ownerField, maxAge)
+				}
+				checkWrites := func(want int) resource.TestCheckFunc {
+					return func(_ *terraform.State) error {
+						mu.Lock()
+						defer mu.Unlock()
+						if creates != want || deletes != want {
+							return fmt.Errorf("POST = %d, DELETE = %d, want %d each", creates, deletes, want)
+						}
+						return nil
+					}
+				}
+				adopt := resource.TestStep{
+					Config: config(""),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(address, "id", "existing-token"),
+						resource.TestCheckNoResourceAttr(address, "max_age"),
+						resource.TestCheckNoResourceAttr(address, "full_token"),
+						checkWrites(0),
+					),
+				}
+				importStep := resource.TestStep{
+					Config:             config(""),
+					ResourceName:       address,
+					ImportState:        true,
+					ImportStateId:      "owner/existing-token",
+					ImportStatePersist: true,
+				}
+				if method == "block" {
+					importStep = adopt
+					importStep.Config += fmt.Sprintf(`
+import {
+  to = %s
+  id = "owner/existing-token"
+}
+`, address)
+				}
+				resource.Test(t, resource.TestCase{
+					ProviderFactories: providerFactories,
+					Steps: []resource.TestStep{
+						importStep,
+						adopt,
+						{
+							Config:      strings.Replace(config(""), "original", "changed", 1),
+							ExpectError: regexp.MustCompile("max_age must be set when creating or replacing an API token"),
+						},
+						{
+							Config: config(`max_age = "PT2H"`),
+							Check: resource.ComposeTestCheckFunc(
+								resource.TestCheckResourceAttr(address, "id", "replacement-token"),
+								resource.TestCheckResourceAttr(address, "max_age", "PT2H"),
+								checkWrites(1),
+							),
+						},
+					},
+				})
+			})
+		}
 	}
 }

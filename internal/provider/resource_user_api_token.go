@@ -65,7 +65,7 @@ func resourceUserApiToken() *schema.Resource {
 				Type:         schema.TypeString,
 				Optional:     true,
 				ForceNew:     true,
-				ValidateFunc: validation.StringIsNotEmpty,
+				ValidateFunc: validation.StringIsNotWhiteSpace,
 			},
 			"extended": {
 				Description: "Specify whether the expiry date is automatically moved forward by max age whenever the token is used.",

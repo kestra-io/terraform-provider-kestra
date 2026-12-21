@@ -214,13 +214,15 @@ func TestApiTokenLifecycle(t *testing.T) {
 				}
 			})
 
-			t.Run("blank owner", func(t *testing.T) {
-				cfg := config()
-				cfg[tt.ownerField] = "  "
-				if diags := tt.resource.Validate(terraform.NewResourceConfigRaw(cfg)); !diags.HasError() {
-					t.Error("expected a blank owner to be rejected before replacement")
-				}
-			})
+			for _, field := range []string{tt.ownerField, "max_age"} {
+				t.Run("blank/"+field, func(t *testing.T) {
+					cfg := config()
+					cfg[field] = "  "
+					if diags := tt.resource.Validate(terraform.NewResourceConfigRaw(cfg)); !diags.HasError() {
+						t.Errorf("expected blank %s to be rejected before replacement", field)
+					}
+				})
+			}
 
 			for _, id := range []string{"token", "owner/", "/token", "owner/token/extra", " /token", "owner/ "} {
 				t.Run("invalid import/"+id, func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -87,7 +88,9 @@ func TestServiceAccountWriteInstanceOwner(t *testing.T) {
 				method, path = "PUT", path+"/sa"
 				state = &terraform.InstanceState{ID: "sa", Attributes: map[string]string{"name": "sa", "super_admin": tt.priorOwner, "groups.#": "0"}}
 			}
+			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
 				if r.Method != method || r.URL.Path != path {
 					t.Errorf("request = %s %s, want %s %s", r.Method, r.URL.Path, method, path)
 					w.WriteHeader(http.StatusBadRequest)
@@ -126,6 +129,9 @@ func TestServiceAccountWriteInstanceOwner(t *testing.T) {
 			state, diags := resource.Apply(context.Background(), state, diff, client)
 			if diags.HasError() {
 				t.Fatal(diags)
+			}
+			if got := requests.Load(); got != 1 {
+				t.Fatalf("got %d requests, want one %s %s", got, method, path)
 			}
 			if got := state.Attributes["super_admin"]; got != strconv.FormatBool(tt.want) {
 				t.Errorf("applied super_admin = %q, want %t", got, tt.want)

@@ -23,10 +23,11 @@ func resourceServiceAccountApiToken() *schema.Resource {
 		CustomizeDiff: validateApiTokenMaxAge,
 		Schema: map[string]*schema.Schema{
 			"service_account_id": {
-				Description: "The ID of the Service Account owning the API Token.",
-				Type:        schema.TypeString,
-				Required:    true,
-				ForceNew:    true,
+				Description:  "The ID of the Service Account owning the API Token.",
+				Type:         schema.TypeString,
+				Required:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.StringIsNotWhiteSpace,
 			},
 			"name": {
 				Description: "The API token display name.",
@@ -113,7 +114,10 @@ func resourceServiceAccountApiTokenCreate(ctx context.Context, d *schema.Resourc
 
 func resourceServiceAccountApiTokenRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c := meta.(*Client)
-	ownerId := d.Get("service_account_id").(string)
+	ownerId, diags := apiTokenOwner(d, "service_account_id")
+	if diags.HasError() {
+		return diags
+	}
 	return readApiToken(c, fmt.Sprintf("%s/service-accounts/%s/api-tokens", apiRoot(c.TenantId), ownerId), d)
 }
 
@@ -123,10 +127,11 @@ func resourceServiceAccountApiTokenImport(ctx context.Context, d *schema.Resourc
 
 func resourceServiceAccountApiTokenDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c := meta.(*Client)
-	var diags diag.Diagnostics
-
 	tokenId := d.Id()
-	serviceAccountId := d.Get("service_account_id").(string)
+	serviceAccountId, diags := apiTokenOwner(d, "service_account_id")
+	if diags.HasError() {
+		return diags
+	}
 	tenantId := c.TenantId
 
 	_, reqErr := c.request("DELETE", fmt.Sprintf("%s/service-accounts/%s/api-tokens/%s", apiRoot(tenantId), serviceAccountId, tokenId), nil)

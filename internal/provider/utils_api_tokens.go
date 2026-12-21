@@ -22,6 +22,15 @@ func validateApiTokenMaxAge(_ context.Context, d *schema.ResourceDiff, _ interfa
 	return nil
 }
 
+func apiTokenOwner(d *schema.ResourceData, field string) (string, diag.Diagnostics) {
+	// The old passthrough importer stored only the token ID.
+	owner := d.Get(field).(string)
+	if strings.TrimSpace(owner) == "" {
+		return "", diag.Errorf("missing %s in API token state, re-import using <%s>/<token_id>", field, field)
+	}
+	return owner, nil
+}
+
 func readApiToken(c *Client, url string, d *schema.ResourceData) diag.Diagnostics {
 	r, reqErr := c.request("GET", url, nil)
 	if reqErr != nil {
@@ -72,7 +81,7 @@ func readApiToken(c *Client, url string, d *schema.ResourceData) diag.Diagnostic
 
 func importApiToken(d *schema.ResourceData, ownerField string) ([]*schema.ResourceData, error) {
 	parts := strings.Split(d.Id(), "/")
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 		return nil, fmt.Errorf(`import id must be "<%s>/<token_id>", got: %q`, ownerField, d.Id())
 	}
 	if err := d.Set(ownerField, parts[0]); err != nil {

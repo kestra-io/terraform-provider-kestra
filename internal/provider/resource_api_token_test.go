@@ -197,7 +197,32 @@ func TestApiTokenLifecycle(t *testing.T) {
 				}
 			})
 
-			for _, id := range []string{"token", "owner/", "/token", "owner/token/extra"} {
+			t.Run("legacy import without owner", func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					t.Errorf("unexpected request without owner: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}))
+				t.Cleanup(server.Close)
+				c := &Client{HTTPClient: server.Client(), Url: server.URL, TenantId: &tenant}
+				d := tt.resource.TestResourceData()
+				d.SetId("token")
+				if diags := tt.resource.ReadContext(ctx, d, c); !diags.HasError() || d.Id() != "token" {
+					t.Errorf("read without owner: id = %q, diagnostics = %v", d.Id(), diags)
+				}
+				if diags := tt.resource.DeleteContext(ctx, d, c); !diags.HasError() || d.Id() != "token" {
+					t.Errorf("delete without owner: id = %q, diagnostics = %v", d.Id(), diags)
+				}
+			})
+
+			t.Run("blank owner", func(t *testing.T) {
+				cfg := config()
+				cfg[tt.ownerField] = "  "
+				if diags := tt.resource.Validate(terraform.NewResourceConfigRaw(cfg)); !diags.HasError() {
+					t.Error("expected a blank owner to be rejected before replacement")
+				}
+			})
+
+			for _, id := range []string{"token", "owner/", "/token", "owner/token/extra", " /token", "owner/ "} {
 				t.Run("invalid import/"+id, func(t *testing.T) {
 					d := tt.resource.TestResourceData()
 					d.SetId(id)

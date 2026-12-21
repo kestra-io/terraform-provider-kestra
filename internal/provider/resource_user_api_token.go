@@ -23,10 +23,11 @@ func resourceUserApiToken() *schema.Resource {
 		CustomizeDiff: validateApiTokenMaxAge,
 		Schema: map[string]*schema.Schema{
 			"user_id": {
-				Description: "The ID of the user owning the API Token.",
-				Type:        schema.TypeString,
-				Required:    true,
-				ForceNew:    true,
+				Description:  "The ID of the user owning the API Token.",
+				Type:         schema.TypeString,
+				Required:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.StringIsNotWhiteSpace,
 			},
 			"name": {
 				Description: "The API token display name.",
@@ -112,7 +113,10 @@ func resourceUserApiTokenCreate(ctx context.Context, d *schema.ResourceData, met
 
 func resourceUserApiTokenRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c := meta.(*Client)
-	ownerId := d.Get("user_id").(string)
+	ownerId, diags := apiTokenOwner(d, "user_id")
+	if diags.HasError() {
+		return diags
+	}
 	return readApiToken(c, fmt.Sprintf("%s/users/%s/api-tokens", apiRoot(nil), ownerId), d)
 }
 
@@ -122,10 +126,11 @@ func resourceUserApiTokenImport(ctx context.Context, d *schema.ResourceData, met
 
 func resourceUserApiTokenDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c := meta.(*Client)
-	var diags diag.Diagnostics
-
 	tokenId := d.Id()
-	userId := d.Get("user_id").(string)
+	userId, diags := apiTokenOwner(d, "user_id")
+	if diags.HasError() {
+		return diags
+	}
 
 	_, reqErr := c.request("DELETE", fmt.Sprintf("%s/users/%s/api-tokens/%s", apiRoot(nil), userId, tokenId), nil)
 	if reqErr != nil && reqErr.StatusCode != http.StatusNotFound {

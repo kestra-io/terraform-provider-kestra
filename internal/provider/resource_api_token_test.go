@@ -95,6 +95,22 @@ func TestApiTokenLifecycle(t *testing.T) {
 				}
 			})
 
+			t.Run("read partial metadata", func(t *testing.T) {
+				d := data(t)
+				if err := d.Set("extended", true); err != nil {
+					t.Fatal(err)
+				}
+				c := client(t, "GET", tt.path, http.StatusOK, `{"results":[{"id":"token","description":"changed"}]}`)
+				if diags := tt.resource.ReadContext(ctx, d, c); diags.HasError() {
+					t.Fatal(diags)
+				}
+				for key, want := range map[string]interface{}{"name": "test-token", "description": "changed", "extended": true} {
+					if got := d.Get(key); got != want {
+						t.Errorf("%s = %v, want %v", key, got, want)
+					}
+				}
+			})
+
 			for _, tc := range []struct {
 				name    string
 				status  int
@@ -107,6 +123,8 @@ func TestApiTokenLifecycle(t *testing.T) {
 				{"owner missing", http.StatusNotFound, "", "", false},
 				{"forbidden", http.StatusForbidden, "", "token", true},
 				{"invalid response", http.StatusOK, `{}`, "token", true},
+				{"empty token id", http.StatusOK, `{"results":[{"id":""}]}`, "token", true},
+				{"incomplete list", http.StatusOK, `{"total":1,"results":[]}`, "token", true},
 			} {
 				t.Run("read/"+tc.name, func(t *testing.T) {
 					d := data(t)

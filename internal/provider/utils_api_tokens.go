@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -27,26 +28,32 @@ func readApiToken(c *Client, url string, d *schema.ResourceData) diag.Diagnostic
 	for _, item := range results {
 		token, _ := item.(map[string]interface{})
 		id, ok := token["id"].(string)
-		if !ok {
+		if !ok || id == "" {
 			return diag.Errorf("invalid token in API token list")
 		}
 		if id != d.Id() {
 			continue
 		}
 
-		// The list endpoint does not return fullToken or maxAge.
-		if err := d.Set("name", token["name"]); err != nil {
-			return diag.FromErr(err)
-		}
-		if err := d.Set("description", token["description"]); err != nil {
-			return diag.FromErr(err)
-		}
-		if err := d.Set("extended", token["extended"]); err != nil {
-			return diag.FromErr(err)
+		// The list endpoint omits fullToken and maxAge and may omit other metadata.
+		for _, field := range []string{"name", "description", "extended"} {
+			if token[field] == nil {
+				continue
+			}
+			if err := d.Set(field, token[field]); err != nil {
+				return diag.FromErr(err)
+			}
 		}
 		return nil
 	}
 
+	if raw := response["total"]; raw != nil {
+		number, _ := raw.(json.Number)
+		total, err := number.Int64()
+		if err != nil || total != int64(len(results)) {
+			return diag.Errorf("cannot determine whether the API token exists from an incomplete list")
+		}
+	}
 	d.SetId("")
 	return nil
 }

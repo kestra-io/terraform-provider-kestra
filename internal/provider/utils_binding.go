@@ -63,10 +63,8 @@ func bindingApiToSchema(binding map[string]interface{}, d *schema.ResourceData, 
 		}
 	}
 
-	if _, ok := binding["namespaceId"]; ok {
-		if err := d.Set("namespace", binding["namespaceId"].(string)); err != nil {
-			return diag.FromErr(err)
-		}
+	if err := d.Set("namespace", binding["namespace"]); err != nil {
+		return diag.FromErr(err)
 	}
 
 	return diags

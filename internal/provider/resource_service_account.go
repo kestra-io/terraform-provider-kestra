@@ -108,7 +108,7 @@ func resourceServiceAccountUpdate(ctx context.Context, d *schema.ResourceData, m
 	c := meta.(*Client)
 	var diags diag.Diagnostics
 
-	if d.HasChanges("name", "description", "groups") {
+	if d.HasChanges("name", "description", "groups", "super_admin") {
 		body, err := serviceAccountSchemaToApi(d)
 		if err != nil {
 			return diag.FromErr(err)

@@ -14,7 +14,7 @@ func serviceAccountSchemaToApi(d *schema.ResourceData) (map[string]interface{}, 
 
 	body["name"] = d.Get("name").(string)
 	body["description"] = d.Get("description").(string)
-	body["superAdmin"] = d.Get("super_admin").(bool)
+	body["instanceOwner"] = d.Get("super_admin").(bool)
 
 	// Convert group data from schema.Set to a slice of maps
 	var groupList []map[string]interface{}
@@ -57,8 +57,8 @@ func serviceAccountApiToSchema(r map[string]interface{}, d *schema.ResourceData)
 		}
 	}
 
-	if _, ok := r["superAdmin"]; ok {
-		if err := d.Set("super_admin", r["superAdmin"].(bool)); err != nil {
+	if instanceOwner, ok := r["instanceOwner"].(bool); ok {
+		if err := d.Set("super_admin", instanceOwner); err != nil {
 			return diag.FromErr(err)
 		}
 	}

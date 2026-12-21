@@ -27,14 +27,6 @@ func TestAccServiceAccountApiTokenAccount(t *testing.T) {
 					),
 				),
 			},
-			/**
-			// not supported
-			{
-				ResourceName:      "kestra_service_account_api_token.new",
-				ImportState:       true,
-				ImportStateVerify: true,
-			},
-			**/
 		},
 	})
 }

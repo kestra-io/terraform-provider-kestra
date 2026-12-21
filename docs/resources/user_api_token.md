@@ -32,7 +32,7 @@ resource "kestra_user_api_token" "example" {
 ### Required
 
 - `description` (String) The API token description.
-- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format).
+- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format). The API does not return this value on import, so configuring it after import will require replacing the token.
 - `name` (String) The API token display name.
 - `user_id` (String) The ID of the user owning the API Token.
 
@@ -42,7 +42,7 @@ resource "kestra_user_api_token" "example" {
 
 ### Read-Only
 
-- `full_token` (String, Sensitive) The full API token.
+- `full_token` (String, Sensitive) The full API token, only available after creation.
 - `id` (String) The ID of this resource.
 
 ## Import
@@ -52,5 +52,5 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-terraform import kestra_user_api_token.example {{user_id}}
+terraform import kestra_user_api_token.example {{user_id}}/{{token_id}}
 ```

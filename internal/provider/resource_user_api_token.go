@@ -3,10 +3,12 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"regexp"
+
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"regexp"
 )
 
 func resourceUserApiToken() *schema.Resource {
@@ -16,18 +18,19 @@ func resourceUserApiToken() *schema.Resource {
 
 		CreateContext: resourceUserApiTokenCreate,
 		ReadContext:   resourceUserApiTokenRead,
-		UpdateContext: resourceUserApiTokenUpdate,
 		DeleteContext: resourceUserApiTokenDelete,
 		Schema: map[string]*schema.Schema{
 			"user_id": {
 				Description: "The ID of the user owning the API Token.",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"name": {
 				Description: "The API token display name.",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 				ValidateDiagFunc: func(v any, p cty.Path) diag.Diagnostics {
 					value := v.(string)
 					var diags diag.Diagnostics
@@ -52,27 +55,30 @@ func resourceUserApiToken() *schema.Resource {
 				Description: "The API token description.",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"max_age": {
-				Description: "The time the token remains valid since creation (ISO 8601 duration format).",
+				Description: "The time the token remains valid since creation (ISO 8601 duration format). The API does not return this value on import, so configuring it after import will require replacing the token.",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"extended": {
 				Description: "Specify whether the expiry date is automatically moved forward by max age whenever the token is used.",
 				Type:        schema.TypeBool,
 				Optional:    true,
 				Default:     false,
+				ForceNew:    true,
 			},
 			"full_token": {
-				Description: "The full API token.",
+				Description: "The full API token, only available after creation.",
 				Type:        schema.TypeString,
 				Computed:    true,
 				Sensitive:   true,
 			},
 		},
 		Importer: &schema.ResourceImporter{
-			StateContext: schema.ImportStatePassthroughContext,
+			StateContext: resourceUserApiTokenImport,
 		},
 	}
 }
@@ -102,13 +108,13 @@ func resourceUserApiTokenCreate(ctx context.Context, d *schema.ResourceData, met
 }
 
 func resourceUserApiTokenRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	// This operation is no-op, since there's nothing to read
-	return nil
+	c := meta.(*Client)
+	ownerId := d.Get("user_id").(string)
+	return readApiToken(c, fmt.Sprintf("%s/users/%s/api-tokens", apiRoot(nil), ownerId), d)
 }
 
-func resourceUserApiTokenUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	// This operation is no-op, since there's nothing to update
-	return nil
+func resourceUserApiTokenImport(ctx context.Context, d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
+	return importApiToken(d, "user_id")
 }
 
 func resourceUserApiTokenDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -119,7 +125,7 @@ func resourceUserApiTokenDelete(ctx context.Context, d *schema.ResourceData, met
 	userId := d.Get("user_id").(string)
 
 	_, reqErr := c.request("DELETE", fmt.Sprintf("%s/users/%s/api-tokens/%s", apiRoot(nil), userId, tokenId), nil)
-	if reqErr != nil {
+	if reqErr != nil && reqErr.StatusCode != http.StatusNotFound {
 		return diag.FromErr(reqErr.Err)
 	}
 

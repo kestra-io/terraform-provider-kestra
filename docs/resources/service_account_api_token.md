@@ -21,7 +21,7 @@ Manages a Kestra Service Account Api Token.
 ### Required
 
 - `description` (String) The API token description.
-- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format).
+- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format). The API does not return this value on import, so configuring it after import will require replacing the token.
 - `name` (String) The API token display name.
 - `service_account_id` (String) The ID of the Service Account owning the API Token.
 
@@ -31,5 +31,15 @@ Manages a Kestra Service Account Api Token.
 
 ### Read-Only
 
-- `full_token` (String, Sensitive) The full API token.
+- `full_token` (String, Sensitive) The full API token, only available after creation.
 - `id` (String) The ID of this resource.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import kestra_service_account_api_token.example {{service_account_id}}/{{token_id}}
+```

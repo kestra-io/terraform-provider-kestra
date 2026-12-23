@@ -26,7 +26,7 @@ func apiTokenOwner(d *schema.ResourceData, field string) (string, diag.Diagnosti
 	// The old passthrough importer stored only the token ID.
 	owner := d.Get(field).(string)
 	if strings.TrimSpace(owner) == "" {
-		return "", diag.Errorf("missing %s in API token state, re-import using <%s>/<token_id>", field, field)
+		return "", diag.Errorf("missing %s in API token state, run terraform state rm on this resource, then import it using <%s>/<token_id>", field, field)
 	}
 	return owner, nil
 }
@@ -64,6 +64,14 @@ func readApiToken(c *Client, url string, d *schema.ResourceData) diag.Diagnostic
 			if err := d.Set(field, token[field]); err != nil {
 				return diag.FromErr(err)
 			}
+		}
+		if expired, _ := token["expired"].(bool); expired {
+			// A plan must not issue a new secret only because time has passed.
+			return diag.Diagnostics{{
+				Severity: diag.Warning,
+				Summary:  "API token has expired",
+				Detail:   fmt.Sprintf("Token %q stays in the state but no longer works. To create a new one, run terraform apply with -replace for this resource.", d.Id()),
+			}}
 		}
 		return nil
 	}

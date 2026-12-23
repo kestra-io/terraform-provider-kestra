@@ -61,7 +61,7 @@ func resourceServiceAccountApiToken() *schema.Resource {
 				ForceNew:    true,
 			},
 			"max_age": {
-				Description:  "The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement.",
+				Description:  "The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement. An expired token stays in the state and shows a warning. To create a new one, run `terraform apply` with `-replace` for the resource.",
 				Type:         schema.TypeString,
 				Optional:     true,
 				ForceNew:     true,

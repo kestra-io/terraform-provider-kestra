@@ -38,7 +38,7 @@ resource "kestra_user_api_token" "example" {
 ### Optional
 
 - `extended` (Boolean) Specify whether the expiry date is automatically moved forward by max age whenever the token is used. Defaults to `false`.
-- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement.
+- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement. An expired token stays in the state and shows a warning. To create a new one, run `terraform apply` with `-replace` for the resource.
 
 ### Read-Only
 

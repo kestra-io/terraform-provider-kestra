@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -80,11 +81,11 @@ func TestApiTokenLifecycle(t *testing.T) {
 				})
 			}
 
-			const tokenList = `{"total":2,"results":[{"id":"other","name":"other-token"},{"id":"token","name":"test-token","description":"server description","extended":true,"iat":"2026-12-21T00:00:00Z","exp":"2026-12-21T02:00:00Z"}]}`
+			const tokenList = `{"total":2,"results":[{"id":"other","name":"other-token"},{"id":"token","name":"test-token","description":"server description","extended":true,"expired":false,"iat":"2026-12-21T00:00:00Z","exp":"2026-12-21T02:00:00Z"}]}`
 			t.Run("read existing", func(t *testing.T) {
 				d := data(t)
 				c := client(t, "GET", tt.path, http.StatusOK, tokenList)
-				if diags := tt.resource.ReadContext(ctx, d, c); diags.HasError() {
+				if diags := tt.resource.ReadContext(ctx, d, c); len(diags) != 0 {
 					t.Fatal(diags)
 				}
 				for key, want := range map[string]interface{}{
@@ -113,6 +114,22 @@ func TestApiTokenLifecycle(t *testing.T) {
 					if got := d.Get(key); got != want {
 						t.Errorf("%s = %v, want %v", key, got, want)
 					}
+				}
+			})
+
+			t.Run("read expired", func(t *testing.T) {
+				cfg := config()
+				state := data(t).State()
+				c := client(t, "GET", tt.path, http.StatusOK, `{"total":1,"results":[{"id":"token","name":"test-token","description":"original","extended":false,"expired":true}]}`)
+				state, diags := tt.resource.RefreshWithoutUpgrade(ctx, state, c)
+				if state == nil || state.ID != "token" {
+					t.Fatalf("expired token must stay in the state, got %v", state)
+				}
+				if len(diags) != 1 || diags[0].Severity != diag.Warning || !strings.Contains(diags[0].Detail, "-replace") {
+					t.Errorf("diagnostics = %v, want one warning that mentions -replace", diags)
+				}
+				if diff, err := tt.resource.Diff(ctx, state, terraform.NewResourceConfigRaw(cfg), nil); err != nil || (diff != nil && !diff.Empty()) {
+					t.Errorf("plan for expired token = %v, %v, want no changes", diff, err)
 				}
 			})
 
@@ -206,8 +223,13 @@ func TestApiTokenLifecycle(t *testing.T) {
 				c := &Client{HTTPClient: server.Client(), Url: server.URL, TenantId: &tenant}
 				d := tt.resource.TestResourceData()
 				d.SetId("token")
-				if diags := tt.resource.ReadContext(ctx, d, c); !diags.HasError() || d.Id() != "token" {
-					t.Errorf("read without owner: id = %q, diagnostics = %v", d.Id(), diags)
+				diags := tt.resource.ReadContext(ctx, d, c)
+				if !diags.HasError() || d.Id() != "token" {
+					t.Fatalf("read without owner: id = %q, diagnostics = %v", d.Id(), diags)
+				}
+				// Terraform refuses to import to an address that is still in the state.
+				if !strings.Contains(diags[0].Summary, "terraform state rm") {
+					t.Errorf("read without owner: %q must mention terraform state rm", diags[0].Summary)
 				}
 				if diags := tt.resource.DeleteContext(ctx, d, c); !diags.HasError() || d.Id() != "token" {
 					t.Errorf("delete without owner: id = %q, diagnostics = %v", d.Id(), diags)

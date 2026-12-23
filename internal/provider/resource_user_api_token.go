@@ -3,10 +3,13 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"regexp"
+
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"regexp"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func resourceUserApiToken() *schema.Resource {
@@ -16,18 +19,21 @@ func resourceUserApiToken() *schema.Resource {
 
 		CreateContext: resourceUserApiTokenCreate,
 		ReadContext:   resourceUserApiTokenRead,
-		UpdateContext: resourceUserApiTokenUpdate,
 		DeleteContext: resourceUserApiTokenDelete,
+		CustomizeDiff: validateApiTokenMaxAge,
 		Schema: map[string]*schema.Schema{
 			"user_id": {
-				Description: "The ID of the user owning the API Token.",
-				Type:        schema.TypeString,
-				Required:    true,
+				Description:  "The ID of the user owning the API Token.",
+				Type:         schema.TypeString,
+				Required:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.StringIsNotWhiteSpace,
 			},
 			"name": {
 				Description: "The API token display name.",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 				ValidateDiagFunc: func(v any, p cty.Path) diag.Diagnostics {
 					value := v.(string)
 					var diags diag.Diagnostics
@@ -52,27 +58,31 @@ func resourceUserApiToken() *schema.Resource {
 				Description: "The API token description.",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"max_age": {
-				Description: "The time the token remains valid since creation (ISO 8601 duration format).",
-				Type:        schema.TypeString,
-				Required:    true,
+				Description:  "The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement. An expired token stays in the state and shows a warning. To create a new one, run `terraform apply` with `-replace` for the resource.",
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.StringIsNotWhiteSpace,
 			},
 			"extended": {
 				Description: "Specify whether the expiry date is automatically moved forward by max age whenever the token is used.",
 				Type:        schema.TypeBool,
 				Optional:    true,
 				Default:     false,
+				ForceNew:    true,
 			},
 			"full_token": {
-				Description: "The full API token.",
+				Description: "The full API token, only available after creation.",
 				Type:        schema.TypeString,
 				Computed:    true,
 				Sensitive:   true,
 			},
 		},
 		Importer: &schema.ResourceImporter{
-			StateContext: schema.ImportStatePassthroughContext,
+			StateContext: resourceUserApiTokenImport,
 		},
 	}
 }
@@ -102,24 +112,28 @@ func resourceUserApiTokenCreate(ctx context.Context, d *schema.ResourceData, met
 }
 
 func resourceUserApiTokenRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	// This operation is no-op, since there's nothing to read
-	return nil
+	c := meta.(*Client)
+	ownerId, diags := apiTokenOwner(d, "user_id")
+	if diags.HasError() {
+		return diags
+	}
+	return readApiToken(c, fmt.Sprintf("%s/users/%s/api-tokens", apiRoot(nil), ownerId), d)
 }
 
-func resourceUserApiTokenUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	// This operation is no-op, since there's nothing to update
-	return nil
+func resourceUserApiTokenImport(ctx context.Context, d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
+	return importApiToken(d, "user_id")
 }
 
 func resourceUserApiTokenDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c := meta.(*Client)
-	var diags diag.Diagnostics
-
 	tokenId := d.Id()
-	userId := d.Get("user_id").(string)
+	userId, diags := apiTokenOwner(d, "user_id")
+	if diags.HasError() {
+		return diags
+	}
 
 	_, reqErr := c.request("DELETE", fmt.Sprintf("%s/users/%s/api-tokens/%s", apiRoot(nil), userId, tokenId), nil)
-	if reqErr != nil {
+	if reqErr != nil && reqErr.StatusCode != http.StatusNotFound {
 		return diag.FromErr(reqErr.Err)
 	}
 

@@ -32,17 +32,17 @@ resource "kestra_user_api_token" "example" {
 ### Required
 
 - `description` (String) The API token description.
-- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format).
 - `name` (String) The API token display name.
 - `user_id` (String) The ID of the user owning the API Token.
 
 ### Optional
 
 - `extended` (Boolean) Specify whether the expiry date is automatically moved forward by max age whenever the token is used. Defaults to `false`.
+- `max_age` (String) The time the token remains valid since creation (ISO 8601 duration format). Required when creating or replacing a token. Omit this argument when adopting an existing token by import because the API does not return its original duration. Setting it on an imported token requires replacement. An expired token stays in the state and shows a warning. To create a new one, run `terraform apply` with `-replace` for the resource.
 
 ### Read-Only
 
-- `full_token` (String, Sensitive) The full API token.
+- `full_token` (String, Sensitive) The full API token, only available after creation.
 - `id` (String) The ID of this resource.
 
 ## Import
@@ -52,5 +52,6 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-terraform import kestra_user_api_token.example {{user_id}}
+# Omit max_age and match the existing token's metadata before importing.
+terraform import kestra_user_api_token.example {{user_id}}/{{token_id}}
 ```
